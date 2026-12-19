@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rastreador ocular por webcam</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:#f3f5f4;color:#17211e;font:17px/1.5 system-ui,sans-serif}
+#heat{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#gaze{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px;border:4px solid #c2410c;border-radius:50%;pointer-events:none;z-index:5}
+#target{position:fixed;width:32px;height:32px;margin:-16px;border-radius:50%;background:#0f5c4d;border:11px solid #a9d5ca;z-index:6}
+#target.rec{background:#c2410c}
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);background:#fff;padding:28px;border-radius:12px;border:1px solid #d3dbd8;z-index:4}
+h1{font-size:26px;line-height:1.2;margin:0 0 12px}
+p,ul{margin:0 0 14px}ul{padding-left:22px}
+button{font:inherit;padding:9px 16px;border-radius:8px;border:1px solid #0f5c4d;background:#fff;color:#0f5c4d;cursor:pointer}
+button.main{background:#0f5c4d;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:3px solid #c2410c;outline-offset:2px}
+#bar{position:fixed;left:16px;right:16px;bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;z-index:7}
+#status{background:#fff;padding:9px 12px;border-radius:8px;border:1px solid #d3dbd8}
+#cam{position:fixed;right:16px;top:16px;width:180px;border-radius:8px;transform:scaleX(-1);z-index:3}
+#cam.off{opacity:0;pointer-events:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="heat"></canvas>
+<video id="cam" class="off" playsinline muted autoplay></video>
+<main id="panel">
+  <h1>Rastreador ocular por webcam</h1>
+  <ul>
+    <li>Sente a uns 60 cm da tela, com luz de frente para o rosto.</li>
+    <li>Mantenha a cabeça parada e olhe para cada ponto até ele sumir.</li>
+    <li>São 9 pontos de calibração e 4 de teste, cerca de 30 segundos.</li>
+  </ul>
+  <p>O vídeo é processado neste computador e não é gravado nem enviado.</p>
+  <p id="msg" role="status"></p>
+  <button id="start" class="main">Ligar câmera e calibrar</button>
+</main>
+<div id="target" hidden></div>
+<div id="gaze" hidden></div>
+<div id="bar" hidden>
+  <span id="status" role="status"></span>
+  <button id="bHeat">Mostrar mapa de calor</button>
+  <button id="bClear">Limpar</button>
+  <button id="bCsv">Baixar CSV</button>
+  <button id="bCal">Recalibrar</button>
+</div>
+
+<script id="core">
+// ---------- Matemática (sem dependência do navegador) ----------
+// Pontos do MediaPipe: íris, cantos e pálpebras de cada olho
+const EYES=[{iris:468,a:33,b:133,up:159,lo:145},{iris:473,a:362,b:263,up:386,lo:374}];
+
+function eyeFeatures(lm,e,w,h){
+  const P=i=>[lm[i].x*w,lm[i].y*h];
+  const a=P(e.a),b=P(e.b),c=P(e.iris),u=P(e.up),l=P(e.lo);
+  const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;
+  const ex=dx/L,ey=dy/L,mx=c[0]-(a[0]+b[0])/2,my=c[1]-(a[1]+b[1])/2;
+  return {x:(mx*ex+my*ey)/L, y:(-mx*ey+my*ex)/L, open:Math.hypot(u[0]-l[0],u[1]-l[1])/L};
+}
+// Vetor: olhar médio, abertura, termos quadráticos e posição/rotação da cabeça
+function features(lm,m,w,h){
+  const A=eyeFeatures(lm,EYES[0],w,h),B=eyeFeatures(lm,EYES[1],w,h);
+  const x=(A.x+B.x)/2,y=(A.y+B.y)/2,o=(A.open+B.open)/2;
+  const f=[x,y,o,x*x*5,y*y*5,x*y*5];
+  if(m) f.push(Math.atan2(m[8],m[10]),Math.asin(Math.max(-1,Math.min(1,-m[9]))),m[12]/50,m[13]/50,m[14]/100);
+  else f.push(0,0,0,0,0);
+  return {f,open:o};
+}
+const FLOOR=[.01,.01,.02,.01,.01,.01,.05,.05,.05,.05,.05];
+
+function solve(A,B){ // eliminação de Gauss com pivô
+  const n=A.length,M=A.map((r,i)=>[...r,...B[i]]),w=M[0].length;
+  for(let i=0;i<n;i++){
+    let p=i;for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[p][i]))p=r;
+    [M[i],M[p]]=[M[p],M[i]];
+    for(let r=0;r<n;r++)if(r!==i){const k=M[r][i]/M[i][i];for(let c=i;c<w;c++)M[r][c]-=k*M[i][c];}
+  }
+  return M.map((r,i)=>r.slice(n).map(v=>v/r[i]));
+}
+function trainRidge(X,Y,lambda=.01){
+  const n=X.length,d=X[0].length;
+  const mean=X[0].map((_,j)=>X.reduce((s,r)=>s+r[j],0)/n);
+  const sd=mean.map((m,j)=>Math.max(FLOOR[j],Math.sqrt(X.reduce((s,r)=>s+(r[j]-m)**2,0)/n)));
+  const ym=[0,1].map(k=>Y.reduce((s,r)=>s+r[k],0)/n);
+  const Z=X.map(r=>r.map((v,j)=>(v-mean[j])/sd[j]));
+  const A=[],B=[];
+  for(let i=0;i<d;i++){
+    A.push([]);B.push([0,0]);
+    for(let j=0;j<d;j++){let s=0;for(const z of Z)s+=z[i]*z[j];A[i].push(s/n+(i===j?lambda:0));}
+    for(let k=0;k<2;k++)B[i][k]=Z.reduce((s,z,q)=>s+z[i]*(Y[q][k]-ym[k]),0)/n;
+  }
+  const W=solve(A,B);
+  return f=>[0,1].map(k=>ym[k]+f.reduce((s,v,j)=>s+(v-mean[j])/sd[j]*W[j][k],0));
+}
+// Filtro One Euro: suaviza parado, responde rápido em movimento
+class OneEuro{
+  constructor(min=.8,beta=4){this.min=min;this.beta=beta;this.x=null;this.dx=0;}
+  next(v,t){
+    if(this.x===null){this.x=v;this.t=t;return v;}
+    const dt=Math.max(.001,(t-this.t)/1000);this.t=t;
+    const a=fc=>1/(1+1/(2*Math.PI*fc*dt));
+    this.dx+=a(1)*((v-this.x)/dt-this.dx);
+    this.x+=a(this.min+this.beta*Math.abs(this.dx))*(v-this.x);
+    return this.x;
+  }
+}
+const median=a=>{const s=[...a].sort((p,q)=>p-q);return s[Math.floor(s.length/2)];};
+</script>
+
+<script>
+// ---------- Aplicativo ----------
+const VERSION='0.10.14';
+const LIB=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
+const MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const cam=$('cam'),heat=$('heat'),ctx=heat.getContext('2d');
+let landmarker,model=null,latest=null,fx,fy,log=[],showHeat=false,lastFrame=-1,errText='',busy=false;
+
+function resize(){heat.width=innerWidth;heat.height=innerHeight;if(showHeat)drawHeat();}
+addEventListener('resize',()=>{resize();if(model)$('status').textContent='A janela mudou de tamanho: recalibre.';});
+resize();
+
+async function setup(){
+  if(!navigator.mediaDevices?.getUserMedia) throw new Error('A câmera não funciona com o arquivo aberto assim. No iPhone, a página precisa estar em um endereço https e aberta no Safari. No computador, abra o arquivo no Chrome ou Edge.');
+  if(!cam.srcObject){
+    $('msg').textContent='Aguardando permissão da câmera…';
+    cam.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'}});
+    await cam.play();cam.classList.remove('off');
+  }
+  if(!landmarker){
+    $('msg').textContent='Baixando o modelo…';
+    const v=await import(`${LIB}/vision_bundle.mjs`);
+    const files=await v.FilesetResolver.forVisionTasks(`${LIB}/wasm`);
+    const make=delegate=>v.FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numFaces:1,outputFacialTransformationMatrixes:true});
+    try{landmarker=await make('GPU');}catch{landmarker=await make('CPU');}
+    requestAnimationFrame(loop);
+  }
+}
+function loop(){
+  requestAnimationFrame(loop);
+  if(cam.readyState<2||cam.currentTime===lastFrame)return;
+  lastFrame=cam.currentTime;
+  const t=performance.now(),r=landmarker.detectForVideo(cam,t),lm=r.faceLandmarks?.[0];
+  if(!lm){latest=null;if(model&&!busy){$('gaze').hidden=true;$('status').textContent='Rosto não encontrado';}return;}
+  latest={...features(lm,r.facialTransformationMatrixes?.[0]?.data,cam.videoWidth,cam.videoHeight),t};
+  if(!model||busy)return;
+  if(latest.open<.12){$('status').textContent='Olhos fechados';return;}
+  const p=model(latest.f),x=Math.min(1,Math.max(0,fx.next(p[0],t))),y=Math.min(1,Math.max(0,fy.next(p[1],t)));
+  $('gaze').hidden=false;$('gaze').style.transform=`translate(${x*innerWidth}px,${y*innerHeight}px)`;
+  $('status').textContent=errText;
+  log.push([Math.round(t),x,y]);
+  if(showHeat)drop(x,y);
+}
+async function collect(x,y){
+  const el=$('target');el.style.left=x*100+'%';el.style.top=y*100+'%';el.className='';el.hidden=false;
+  await sleep(900);el.className='rec';
+  const out=[];let last=0;const begin=performance.now();
+  while(out.length<25&&performance.now()-begin<6000){
+    if(latest&&latest.t!==last&&latest.open>.12){last=latest.t;out.push(latest.f);}
+    await sleep(15);
+  }
+  el.hidden=true;
+  if(out.length<10)throw new Error('Não consegui ver seus olhos. Melhore a luz, centralize o rosto e tente de novo.');
+  return out;
+}
+async function calibrate(){
+  if(busy)return;busy=true;$('start').disabled=true;
+  try{
+    await setup();
+    $('panel').hidden=true;$('bar').hidden=true;$('gaze').hidden=true;cam.classList.add('off');
+    showHeat=false;$('bHeat').textContent='Mostrar mapa de calor';ctx.clearRect(0,0,heat.width,heat.height);
+    const pts=[[.5,.5],[.08,.08],[.92,.92],[.92,.08],[.08,.92],[.5,.08],[.5,.92],[.08,.5],[.92,.5]],X=[],Y=[];
+    for(const p of pts)for(const f of await collect(...p)){X.push(f);Y.push(p);}
+    const trained=trainRidge(X,Y),errs=[];
+    for(const p of [[.3,.3],[.7,.7],[.7,.3],[.3,.7]]){
+      const q=(await collect(...p)).map(trained);
+      errs.push(Math.hypot((median(q.map(v=>v[0]))-p[0])*innerWidth,(median(q.map(v=>v[1]))-p[1])*innerHeight));
+    }
+    const e=errs.reduce((a,b)=>a+b)/errs.length,pct=Math.round(e/Math.hypot(innerWidth,innerHeight)*100);
+    errText=`Erro médio no teste: ${Math.round(e)} px (${pct}% da diagonal)`;
+    model=trained;fx=new OneEuro();fy=new OneEuro();log=[];
+    $('status').textContent=errText;$('bar').hidden=false;
+  }catch(e){
+    console.error(e);
+    const known={TypeError:'Não foi possível baixar o modelo. Verifique a internet e tente de novo.',NotAllowedError:'A câmera foi bloqueada. Libere o acesso nas permissões do navegador.',NotFoundError:'Nenhuma câmera encontrada.',NotReadableError:'A câmera está em uso por outro programa.'};
+    $('target').hidden=true;$('panel').hidden=false;cam.classList.toggle('off',!cam.srcObject);
+    $('msg').textContent=known[e.name]||e.message||'Não foi possível carregar o modelo. Verifique a internet.';
+  }finally{busy=false;$('start').disabled=false;}
+}
+function drop(x,y){
+  const X=x*heat.width,Y=y*heat.height,g=ctx.createRadialGradient(X,Y,0,X,Y,70);
+  g.addColorStop(0,'rgba(194,65,12,.07)');g.addColorStop(1,'rgba(194,65,12,0)');
+  ctx.fillStyle=g;ctx.fillRect(X-70,Y-70,140,140);
+}
+function drawHeat(){ctx.clearRect(0,0,heat.width,heat.height);for(const r of log)drop(r[1],r[2]);}
+$('start').onclick=$('bCal').onclick=calibrate;
+$('bHeat').onclick=()=>{showHeat=!showHeat;$('bHeat').textContent=showHeat?'Ocultar mapa de calor':'Mostrar mapa de calor';showHeat?drawHeat():ctx.clearRect(0,0,heat.width,heat.height);};
+$('bClear').onclick=()=>{log=[];ctx.clearRect(0,0,heat.width,heat.height);};
+$('bCsv').onclick=()=>{
+  const s='tempo_ms,x_px,y_px\n'+log.map(r=>[r[0],Math.round(r[1]*innerWidth),Math.round(r[2]*innerHeight)].join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download='olhar.csv';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+</script>
+</body>
+</html>
