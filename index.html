@@ -44,6 +44,7 @@ button:focus-visible{outline:3px solid #c2410c;outline-offset:2px}
 <div id="bar" hidden>
   <span id="status" role="status"></span>
   <span id="dist" hidden></span>
+  <button id="bTest" class="main">Testar precisão</button>
   <button id="bHeat">Mostrar mapa de calor</button>
   <button id="bClear">Limpar</button>
   <button id="bCsv">Baixar CSV</button>
@@ -119,7 +120,7 @@ const LIB=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
 const MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const cam=$('cam'),heat=$('heat'),ctx=heat.getContext('2d');
-let landmarker,model=null,latest=null,fx,fy,log=[],showHeat=false,lastFrame=-1,errText='',busy=false,dist=null;
+let landmarker,model=null,latest=null,fx,fy,log=[],showHeat=false,lastFrame=-1,errText='',busy=false,dist=null,tests=[];
 
 function resize(){heat.width=innerWidth;heat.height=innerHeight;if(showHeat)drawHeat();}
 addEventListener('resize',()=>{resize();if(model)$('status').textContent='A janela mudou de tamanho: recalibre.';});
@@ -171,6 +172,33 @@ async function collect(x,y){
   if(out.length<10)throw new Error('Não consegui ver seus olhos. Melhore a luz, centralize o rosto e tente de novo.');
   return out;
 }
+// Mede o erro em 4 pontos que não entram na calibração
+async function measure(fn){
+  const errs=[];
+  for(const p of [[.3,.3],[.7,.7],[.7,.3],[.3,.7]]){
+    const q=(await collect(...p)).map(fn);
+    errs.push(Math.hypot((median(q.map(v=>v[0]))-p[0])*innerWidth,(median(q.map(v=>v[1]))-p[1])*innerHeight));
+  }
+  return errs.reduce((a,b)=>a+b)/errs.length;
+}
+const pct=e=>Math.round(e/Math.hypot(innerWidth,innerHeight)*100);
+async function retest(){
+  if(busy||!model)return;busy=true;
+  $('bar').hidden=$('gaze').hidden=heat.hidden=true;
+  try{
+    const e=await measure(model),first=tests[0],d=Math.round(e)-Math.round(first.e),min=Math.round((performance.now()-first.t)/60000);
+    tests.push({e,t:performance.now()});
+    const when=min<1?'menos de 1 min':min+' min';
+    // Variação pequena entre testes é ruído normal, não piora
+    const change=Math.abs(d)<=Math.max(15,first.e*.2)?'estável':d>0?`piorou ${d} px`:`melhorou ${-d} px`;
+    errText=`Erro agora: ${Math.round(e)} px (${pct(e)}% da diagonal), ${change} em ${when}. Testes: ${tests.slice(-5).map(v=>Math.round(v.e)).join(' → ')} px`;
+  }catch(e){
+    console.error(e);errText='Teste interrompido: não consegui ver seus olhos. Tente de novo.';
+  }finally{
+    $('target').hidden=true;$('bar').hidden=heat.hidden=false;$('status').textContent=errText;
+    fx=new OneEuro();fy=new OneEuro();busy=false;
+  }
+}
 async function calibrate(){
   if(busy)return;busy=true;$('start').disabled=true;
   try{
@@ -179,13 +207,9 @@ async function calibrate(){
     showHeat=false;$('bHeat').textContent='Mostrar mapa de calor';ctx.clearRect(0,0,heat.width,heat.height);
     const pts=[[.5,.5],[.08,.08],[.92,.92],[.92,.08],[.08,.92],[.5,.08],[.5,.92],[.08,.5],[.92,.5]],X=[],Y=[];
     for(const p of pts)for(const f of await collect(...p)){X.push(f);Y.push(p);}
-    const trained=trainRidge(X,Y),errs=[];
-    for(const p of [[.3,.3],[.7,.7],[.7,.3],[.3,.7]]){
-      const q=(await collect(...p)).map(trained);
-      errs.push(Math.hypot((median(q.map(v=>v[0]))-p[0])*innerWidth,(median(q.map(v=>v[1]))-p[1])*innerHeight));
-    }
-    const e=errs.reduce((a,b)=>a+b)/errs.length,pct=Math.round(e/Math.hypot(innerWidth,innerHeight)*100);
-    errText=`Erro médio no teste: ${Math.round(e)} px (${pct}% da diagonal)`;
+    const trained=trainRidge(X,Y),e=await measure(trained);
+    errText=`Erro médio no teste: ${Math.round(e)} px (${pct(e)}% da diagonal)`;
+    tests=[{e,t:performance.now()}];
     model=trained;fx=new OneEuro();fy=new OneEuro();log=[];
     $('status').textContent=errText;$('bar').hidden=false;
   }catch(e){
@@ -201,6 +225,7 @@ function drop(x,y){
   ctx.fillStyle=g;ctx.fillRect(X-70,Y-70,140,140);
 }
 function drawHeat(){ctx.clearRect(0,0,heat.width,heat.height);for(const r of log)drop(r[1],r[2]);}
+$('bTest').onclick=retest;
 $('start').onclick=$('bCal').onclick=calibrate;
 $('bHeat').onclick=()=>{showHeat=!showHeat;$('bHeat').textContent=showHeat?'Ocultar mapa de calor':'Mostrar mapa de calor';showHeat?drawHeat():ctx.clearRect(0,0,heat.width,heat.height);};
 $('bClear').onclick=()=>{log=[];ctx.clearRect(0,0,heat.width,heat.height);};
