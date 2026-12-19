@@ -107,21 +107,22 @@ async function collect(el,x,y){
   if(out.length<10)throw new Error('Não consegui ver seus olhos. Melhore a luz, centralize o rosto e tente de novo.');
   return out;
 }
-// Mede o erro, em px, em 4 pontos que não entram na calibração
-async function measure(el,fn){
+// Mede o erro, em px, em pontos que não entram na calibração: 4, ou 2 na versão curta
+async function measure(el,fn,curta=false){
   const errs=[];
-  for(const p of [[.3,.3],[.7,.7],[.7,.3],[.3,.7]]){
+  for(const p of [[.3,.3],[.7,.7],[.7,.3],[.3,.7]].slice(0,curta?2:4)){
     const q=(await collect(el,...p)).map(fn);
     errs.push(Math.hypot((median(q.map(v=>v[0]))-p[0])*innerWidth,(median(q.map(v=>v[1]))-p[1])*innerHeight));
   }
   return errs.reduce((a,b)=>a+b)/errs.length;
 }
-async function calibrar(el){
+// Completa: 9 pontos. Curta: centro e 4 cantos, para quem se cansa rápido
+async function calibrar(el,curta=false){
   const X=[],Y=[];
-  for(const p of [[.5,.5],[.08,.08],[.92,.92],[.92,.08],[.08,.92],[.5,.08],[.5,.92],[.08,.5],[.92,.5]])
+  for(const p of [[.5,.5],[.08,.08],[.92,.92],[.92,.08],[.08,.92],[.5,.08],[.5,.92],[.08,.5],[.92,.5]].slice(0,curta?5:9))
     for(const f of await collect(el,...p)){X.push(f);Y.push(p);}
   const model=trainRidge(X,Y);
-  return {model,erro:await measure(el,model)};
+  return {model,erro:await measure(el,model,curta)};
 }
 function mensagemErro(e){
   return {TypeError:'Não foi possível baixar o modelo. Verifique a internet e tente de novo.',NotAllowedError:'A câmera foi bloqueada. Libere o acesso nas permissões do navegador.',NotFoundError:'Nenhuma câmera encontrada.',NotReadableError:'A câmera está em uso por outro programa.'}[e.name]||e.message||'Não foi possível carregar o modelo. Verifique a internet.';

@@ -75,7 +75,7 @@ button:disabled{opacity:.5}
 .linha img{width:52px;height:52px;object-fit:cover;border-radius:6px;background:#eef3f1}
 .linha small{display:block;font-size:16px;margin-top:4px}
 .acoes{display:grid;gap:10px;margin-top:22px}
-@media(min-width:620px){.dois{grid-template-columns:1fr 1fr}.placar,.modelos{grid-template-columns:1fr 1fr}.acoes{grid-template-columns:1fr 1fr}.topo{padding:44px 0}}
+@media(min-width:620px){.dois{grid-template-columns:1fr 1fr}.placar{grid-template-columns:1fr 1fr}.modelos{grid-template-columns:repeat(3,1fr)}.modelos label{align-items:flex-start}.acoes{grid-template-columns:1fr 1fr}.topo{padding:44px 0}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -92,6 +92,11 @@ button:disabled{opacity:.5}
     <div class="modelos" role="radiogroup" aria-label="Modelo">
       <label><input type="radio" name="modelo" value="livre" checked><span><b>Livre</b> Você escolhe os dois grupos</span></label>
       <label><input type="radio" name="modelo" value="social"><span><b>Ameaça social</b> Rosto com raiva ao lado de um neutro</span></label>
+      <label><input type="radio" name="modelo" value="preferencia"><span><b>Social x não social</b> Rosto ao lado de uma forma</span></label>
+    </div>
+    <div id="sobrePreferencia" hidden>
+      <p class="nota">Mede se a pessoa passa mais tempo olhando para o rosto ou para a forma, sem precisar responder nada. O resultado não indica autismo nem outro diagnóstico.</p>
+      <p class="nota">Os desenhos servem para demonstrar: cada forma usa as mesmas cores do rosto que a acompanha. Em pesquisa, use fotos parecidas em brilho, cor e quantidade de detalhes.</p>
     </div>
     <div id="sobreSocial" hidden>
       <p class="nota">A medida principal é o tempo total de olhar para cada rosto. Ela mostra atenção, não como a pessoa interpreta o rosto, e não indica ansiedade.</p>
@@ -117,8 +122,12 @@ button:disabled{opacity:.5}
       <div><label for="tempo">Tempo por par</label><select id="tempo"><option value="3">3 segundos</option><option value="5" selected>5 segundos</option><option value="8">8 segundos</option></select></div>
     </div>
     <p class="nota">Use um código, não o nome da pessoa.</p>
+    <div class="dois" style="margin-top:18px">
+      <div><label for="cal">Calibração</label><select id="cal"><option value="9">Completa, 9 pontos</option><option value="5">Curta, 5 pontos</option></select><p class="nota">A curta serve para crianças e quem se cansa rápido, mas costuma ser menos precisa.</p></div>
+      <div><label for="minimo">Leitura mínima por exibição</label><select id="minimo"><option value="50">50% do tempo</option><option value="60">60% do tempo</option><option value="70" selected>70% do tempo</option><option value="80">80% do tempo</option></select><p class="nota">Exibições abaixo disso ficam fora do resultado. Use o mesmo valor com todas as pessoas.</p></div>
+    </div>
     <label class="check"><input type="checkbox" id="repetir"><span>Mostrar cada par duas vezes, com os lados trocados. Dobra a duração e reduz o efeito da posição.</span></label>
-    <label class="check"><input type="checkbox" id="aceite"><span>A pessoa sabe que a câmera vai medir seu olhar, viu que pode parar quando quiser e concordou em participar.</span></label>
+    <label class="check"><input type="checkbox" id="aceite"><span>A pessoa sabe que a câmera vai medir seu olhar, viu que pode parar quando quiser e concordou em participar. Se for menor de idade, o responsável também autorizou.</span></label>
     <button class="main" id="iniciar">Calibrar e preparar</button>
     <p class="aviso" id="msg" role="status"></p>
     <p class="nota">O vídeo não é gravado nem enviado. Uso em ensino e testes: não serve para diagnóstico.</p>
@@ -132,6 +141,7 @@ button:disabled{opacity:.5}
     <div class="barra" aria-hidden="true"><i id="bA"></i><i id="bB"></i></div>
     <p style="margin-top:16px" id="consist"></p>
     <p class="nota" id="primeiro"></p>
+    <p class="nota" id="exclusao"></p>
     <p class="nota" id="qualidade"></p>
   </section>
   <section>
@@ -155,13 +165,14 @@ button:disabled{opacity:.5}
 </div>
 <video id="cam" playsinline muted autoplay aria-hidden="true"></video>
 
-<script src="../nucleo.js?v=1"></script>
+<script src="../nucleo.js?v=2"></script>
 <script>
 {
 const $=id=>document.getElementById(id),cam=$('cam');
 const PAUSA=1200;      // cruz no centro antes de cada par, em ms
 const CENTRO=.06;      // faixa central que não conta para nenhum lado (fração da tela)
 const VAO=300;         // intervalo sem leitura maior que isso não conta como olhar, em ms
+const UTIL=.6;         // fração mínima de exibições válidas para a sessão ser utilizável
 const FIXA=100;        // tempo mínimo de um lado para valer como primeiro olhar, em ms
 
 // ---------- Exemplo embutido ----------
@@ -177,7 +188,12 @@ const pessoa=(k,raiva)=>svg(`<path d="${k%2?'M92 210Q80 60 200 56Q320 60 308 210
   +(raiva?'<path d="M194 172L197 186M206 172L203 186" stroke="#17211e" stroke-width="3" stroke-linecap="round"/>':'')
   +`<path d="M200 205L192 238H206" fill="none" stroke="#17211e" stroke-opacity=".55" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
   +(raiva?'<path d="M160 284Q200 256 240 284Q200 272 160 284Z" fill="#17211e" stroke="#17211e" stroke-width="8" stroke-linejoin="round"/>':'<path d="M166 274H234" stroke="#17211e" stroke-width="8" stroke-linecap="round"/>'));
+// Formas com as mesmas cores do rosto de mesmo número
+const FORMAS=['M200 70L322 310H78Z','M90 90H310V310H90Z','M200 62L328 200L200 338L72 200Z','M132 80H268L338 200L268 320H132L62 200Z','M200 66L336 165L284 322H116L64 165Z','M150 70H250V150H330V250H250V330H150V250H70V150H150Z'];
+// Detalhes em diagonal, para a forma não lembrar olhos e boca
+const forma=k=>svg(`<path d="${FORMAS[k]}" fill="${pele[k]}" stroke="${cabelo[k]}" stroke-width="34" stroke-linejoin="round"/><g transform="rotate(${k%2?38:-38} 200 220)"><path d="M150 205H250M150 235H250" stroke="#17211e" stroke-width="9" stroke-linecap="round"/><rect x="150" y="213" width="100" height="14" fill="#fff"/></g>`);
 const MODELOS={
+  preferencia:{nomes:['Social','Não social'],tempo:5,repetir:true,imgs:()=>[pele.map((_,k)=>({url:pessoa(k,false),nome:`desenho rosto ${k+1}`})),pele.map((_,k)=>({url:forma(k),nome:`desenho forma ${k+1}`}))]},
   livre:{nomes:['Rostos','Formas'],tempo:5,repetir:false,imgs:()=>[EX.A.map((url,i)=>({url,nome:`exemplo rosto ${i+1}`})),EX.B.map((url,i)=>({url,nome:`exemplo forma ${i+1}`}))]},
   social:{nomes:['Raiva','Neutro'],tempo:5,repetir:true,imgs:()=>[true,false].map(r=>pele.map((_,k)=>({url:pessoa(k,r),nome:`desenho ${k+1} ${r?'raiva':'neutro'}`})))}};
 const grupos={A:[],B:[]};let modelo='livre';
@@ -187,7 +203,7 @@ function usarModelo(m){
     $('nome'+g).value=d.nomes[i];$('arq'+g).value='';
     grupos[g].forEach(v=>v.url.startsWith('blob:')&&URL.revokeObjectURL(v.url));grupos[g]=imgs[i];
   });
-  $('tempo').value=d.tempo;$('repetir').checked=d.repetir;$('sobreSocial').hidden=m!=='social';
+  $('tempo').value=d.tempo;$('repetir').checked=d.repetir;$('sobreSocial').hidden=m!=='social';$('sobrePreferencia').hidden=m!=='preferencia';
   document.querySelector(`[name=modelo][value=${m}]`).checked=true;mostrarMini();
 }
 document.querySelectorAll('[name=modelo]').forEach(e=>e.onchange=()=>usarModelo(e.value));
@@ -204,7 +220,7 @@ for(const g of 'AB')$('arq'+g).onchange=e=>{
   grupos[g].forEach(v=>v.url.startsWith('blob:')&&URL.revokeObjectURL(v.url));
   grupos[g]=f.map(v=>({url:URL.createObjectURL(v),nome:v.name}));mostrarMini();
 };
-usarModelo(new URLSearchParams(location.search).get('modelo')==='social'?'social':'livre');
+{const q=new URLSearchParams(location.search).get('modelo');usarModelo(Object.hasOwn(MODELOS,q||'')?q:'livre');}
 
 // ---------- Cálculo ----------
 // Lado olhado em cada leitura: 'A', 'B' ou 'C' (faixa central). eixo: posição de 0 a 1
@@ -261,7 +277,7 @@ async function preparar(){
     $('montar').hidden=true;$('resultado').hidden=true;$('palco').hidden=false;some('pronto','cruz','par','parar');
     document.body.style.overflow='hidden';scrollTo(0,0);
     await sleep(300);janela=tam();
-    const c=await calibrar($('target'));
+    const c=await calibrar($('target'),$('cal').value==='5');
     model=c.model;erroPx=c.erro;
     const pct=erroPx/Math.hypot(innerWidth,innerHeight)*100,ruim=pct>15;
     $('prontoT').textContent=ruim?'A calibração ficou imprecisa':'Calibração pronta';
@@ -275,7 +291,7 @@ async function rodar(){
   if(tam()!==janela)return voltar('A tela mudou de tamanho depois da calibração. Calibre de novo.');
   ocupado=true;parado=false;testes=[];some('pronto');$('parar').hidden=false;
   const n=total(),dur=$('tempo').value*1000,horizontal=innerWidth>innerHeight;
-  sessao={modelo,codigo:$('codigo').value.trim()||'sem codigo',A:nome('A'),B:nome('B'),w:innerWidth,h:innerHeight,erro:Math.round(erroPx),data:new Date()};
+  sessao={modelo,cal:+$('cal').value,minimo:+$('minimo').value,codigo:$('codigo').value.trim()||'sem codigo',A:nome('A'),B:nome('B'),w:innerWidth,h:innerHeight,erro:Math.round(erroPx),data:new Date()};
   // Ordem sorteada; cada grupo aparece metade das vezes em cada posição.
   // Com repetição, a segunda rodada mostra os mesmos pares com os lados trocados.
   const lados=embaralhar([...Array(n).keys()].map(i=>i%2?'A':'B'));
@@ -308,7 +324,7 @@ async function rodar(){
     ativo=null;par.hidden=true;
     if(parado)break;
     if(tam()!==janela){parado=true;aviso='A tela mudou de tamanho e o experimento parou. Não gire o aparelho durante o teste.';break;}
-    testes.push(resumir(t));
+    resumir(t);t.incluida=t.lido*100>=sessao.minimo;testes.push(t);
   }
   ocupado=false;some('cruz','par','parar');ativo=null;
   if(parado)return voltar(aviso||'Experimento interrompido. Nada foi guardado.');
@@ -319,23 +335,27 @@ const seg=ms=>(ms/1000).toFixed(1).replace('.',',')+' s';
 function partes(a,b){const p=a+b?Math.round(a/(a+b)*100):0;return a+b?[p,100-p]:[0,0];}
 function mostrar(){
   voltar();$('montar').hidden=true;$('resultado').hidden=false;
-  const soma=k=>testes.reduce((s,t)=>s+t[k],0),a=soma('tA'),b=soma('tB'),[x,y]=partes(a,b);
+  // Só entram no resultado as exibições com a leitura mínima definida antes da sessão
+  const ok=testes.filter(t=>t.incluida),soma=k=>ok.reduce((s,t)=>s+t[k],0),a=soma('tA'),b=soma('tB'),[x,y]=partes(a,b);
   $('titulo').textContent=!(a+b)?'Não houve leitura suficiente':Math.abs(x-y)<10?'O olhar se dividiu entre os dois grupos':`“${x>y?sessao.A:sessao.B}” atraiu mais o olhar`;
   $('pA').textContent=x+'%';$('pB').textContent=y+'%';
   $('rA').textContent=`${sessao.A}, ${seg(a)}`;$('rB').textContent=`${sessao.B}, ${seg(b)}`;
   $('bA').style.width=x+'%';$('bB').style.width=y+'%';
-  const n=testes.length,mais=k=>testes.filter(t=>k==='A'?t.tA>t.tB:t.tB>t.tA).length,pri=k=>testes.filter(t=>t.primeiro===k).length;
-  $('consist').textContent=`Mais tempo em “${sessao.A}” em ${mais('A')} de ${n} exibições, e em “${sessao.B}” em ${mais('B')}.`;
+  const n=ok.length,tot=testes.length,mais=k=>ok.filter(t=>k==='A'?t.tA>t.tB:t.tB>t.tA).length,pri=k=>ok.filter(t=>t.primeiro===k).length;
+  $('consist').textContent=`Mais tempo em “${sessao.A}” em ${mais('A')} de ${n} ${n===1?'exibição válida':'exibições válidas'}, e em “${sessao.B}” em ${mais('B')}.`;
   $('primeiro').textContent=`Primeiro olhar, medida menos confiável: ${sessao.A} ${pri('A')}, ${sessao.B} ${pri('B')}.`;
-  $('limite').textContent=sessao.modelo==='social'?'O resultado descreve a atenção desta pessoa nesta sessão. Ele não mostra como ela interpreta os rostos e não indica ansiedade nem outro diagnóstico.':'O resultado mostra para onde a pessoa olhou, não o motivo. Com poucos pares ou uma só pessoa, trate como demonstração.';
-  const lido=Math.round(soma('lido')/n*100),sem=testes.filter(t=>!t.corrigido).length;
-  $('qualidade').textContent=`Leitura válida em ${lido}% do tempo.`+(lido<70?' É pouco: repita com mais luz e a cabeça apoiada.':'')+` Erro da calibração: ${sessao.erro} px.`+(sem?` Em ${sem} ${sem===1?'exibição':'exibições'} não deu para corrigir o desvio pela cruz.`:'');
-  const porPar=Object.values(testes.reduce((o,t)=>{const q=o[t.par]??={imA:t.imA,imB:t.imB,tA:0,tB:0};q.tA+=t.tA;q.tB+=t.tB;return o;},{}));
+  $('limite').textContent=sessao.modelo!=='livre'?'O resultado descreve a atenção desta pessoa nesta sessão. Ele não mostra o que ela sente ou pensa e não indica ansiedade, autismo nem outro diagnóstico.':'O resultado mostra para onde a pessoa olhou, não o motivo. Com poucos pares ou uma só pessoa, trate como demonstração.';
+  const lido=Math.round(testes.reduce((s,t)=>s+t.lido,0)/tot*100),sem=testes.filter(t=>!t.corrigido).length;
+  sessao.utilizavel=n/tot>=UTIL;
+  $('exclusao').textContent=(n===tot?`Todas as ${tot} exibições atingiram a leitura mínima de ${sessao.minimo}%.`:`${tot-n} de ${tot} exibições ficaram fora por ter menos de ${sessao.minimo}% de leitura.`)+(sessao.utilizavel?'':' Mais de 40% foram perdidas: descarte esta sessão e repita.');
+  $('exclusao').className=sessao.utilizavel?'nota':'aviso';
+  $('qualidade').textContent=`Leitura válida em ${lido}% do tempo.`+` Erro da calibração de ${sessao.cal} pontos: ${sessao.erro} px.`+(sem?` Em ${sem} ${sem===1?'exibição':'exibições'} não deu para corrigir o desvio pela cruz.`:'');
+  const porPar=Object.values(testes.reduce((o,t)=>{const q=o[t.par]??={imA:t.imA,imB:t.imB,tA:0,tB:0,fora:0};if(t.incluida){q.tA+=t.tA;q.tB+=t.tB;}else q.fora++;return o;},{}));
   $('lista').replaceChildren(...porPar.map(t=>{
     const [p,q]=partes(t.tA,t.tB),d=document.createElement('div'),m=document.createElement('div'),ba=document.createElement('div'),s=document.createElement('small');
     d.className='linha';ba.className='barra';
     for(const v of [p,q]){const i=document.createElement('i');i.style.width=v+'%';ba.append(i);}
-    s.textContent=t.tA+t.tB?`${p}% e ${q}%`:'Sem leitura';m.append(ba,s);
+    s.textContent=(t.tA+t.tB?`${p}% e ${q}%`:'Sem leitura válida')+(t.fora&&t.tA+t.tB?`, ${t.fora} fora`:'');m.append(ba,s);
     const im=v=>{const i=new Image();i.src=v.url;i.alt=v.nome;return i;};
     d.append(im(t.imA),m,im(t.imB));return d;
   }));
@@ -352,12 +372,12 @@ function salvar(linhas,tipo){
 const posicao=t=>t.horizontal?(t.primeiroLado==='A'?'esquerda':'direita'):(t.primeiroLado==='A'?'cima':'baixo');
 const gr=g=>g==='A'?sessao.A:g==='B'?sessao.B:g==='C'?'centro':'';
 function linhasResumo(){
-  return [['participante','modelo','data','ordem','par','repeticao','imagem_A','imagem_B','grupo_A','grupo_B','posicao_A','tempo_A_s','tempo_B_s','tempo_centro_s','A_%','primeiro_olhar','primeiro_olhar_s','leitura_valida_%','desvio_corrigido','erro_calibracao_px'],
-  ...testes.map(t=>[txt(sessao.codigo),sessao.modelo,txt(sessao.data.toLocaleString('pt-BR').replace(',','')),t.ordem,t.par,t.vez,txt(t.imA.nome),txt(t.imB.nome),txt(sessao.A),txt(sessao.B),posicao(t),num(t.tA/1000),num(t.tB/1000),num(t.tC/1000),t.tA+t.tB?num(t.tA/(t.tA+t.tB)*100,1):'',txt(gr(t.primeiro)),t.atraso===null?'':num(t.atraso/1000),num(t.lido*100,1),t.corrigido?'sim':'nao',sessao.erro])];
+  return [['participante','modelo','data','ordem','par','repeticao','imagem_A','imagem_B','grupo_A','grupo_B','posicao_A','tempo_A_s','tempo_B_s','tempo_centro_s','A_%','primeiro_olhar','primeiro_olhar_s','leitura_valida_%','leitura_minima_%','incluida','sessao_utilizavel','desvio_corrigido','pontos_calibracao','erro_calibracao_px'],
+  ...testes.map(t=>[txt(sessao.codigo),sessao.modelo,txt(sessao.data.toLocaleString('pt-BR').replace(',','')),t.ordem,t.par,t.vez,txt(t.imA.nome),txt(t.imB.nome),txt(sessao.A),txt(sessao.B),posicao(t),num(t.tA/1000),num(t.tB/1000),num(t.tC/1000),t.tA+t.tB?num(t.tA/(t.tA+t.tB)*100,1):'',txt(gr(t.primeiro)),t.atraso===null?'':num(t.atraso/1000),num(t.lido*100,1),sessao.minimo,t.incluida?'sim':'nao',sessao.utilizavel?'sim':'nao',t.corrigido?'sim':'nao',sessao.cal,sessao.erro])];
 }
 function linhasTudo(){
-  return [['participante','ordem','par','repeticao','tempo_s','duracao_s','olhou','x_px','y_px','distancia_rosto_cm','posicao_A','largura_tela_px','altura_tela_px'],
-  ...testes.flatMap(t=>t.amostras.map(a=>[txt(sessao.codigo),t.ordem,t.par,t.vez,num(a.t/1000),num(a.dur/1000),txt(gr(a.lado)),Math.round(a.x*sessao.w),Math.round(a.y*sessao.h),a.dist===null?'':num(a.dist,1),posicao(t),sessao.w,sessao.h]))];
+  return [['participante','ordem','par','repeticao','tempo_s','duracao_s','olhou','x_px','y_px','distancia_rosto_cm','posicao_A','incluida','largura_tela_px','altura_tela_px'],
+  ...testes.flatMap(t=>t.amostras.map(a=>[txt(sessao.codigo),t.ordem,t.par,t.vez,num(a.t/1000),num(a.dur/1000),txt(gr(a.lado)),Math.round(a.x*sessao.w),Math.round(a.y*sessao.h),a.dist===null?'':num(a.dist,1),posicao(t),t.incluida?'sim':'nao',sessao.w,sessao.h]))];
 }
 $('iniciar').onclick=$('recal').onclick=preparar;
 $('comecar').onclick=rodar;$('sair').onclick=()=>voltar();
