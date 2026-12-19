@@ -33,10 +33,8 @@ figure svg{display:block;width:100%;height:auto;touch-action:manipulation}
 figcaption{text-align:center;font-size:16px;color:#d5ece6;margin-top:10px}
 .ponto{cursor:pointer}
 
-.usos{display:grid;grid-template-columns:1fr 1fr;gap:56px}
-.usos ul{list-style:none;margin:0;padding:0}
+.usos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:56px}
 .usos li{padding:16px 0;border-top:1px solid #cfdcd8}
-.usos h3+ul{margin-top:14px}
 
 .passos{background:#e3f1ed}
 ol{list-style:none;margin:0 0 36px;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:28px;counter-reset:n}
@@ -63,7 +61,8 @@ footer p{font-size:16px}
 @media(max-width:860px){
   section{padding:52px 0}
   .topo{padding:40px 0 44px}
-  .topo .in,.usos,.escuro .in,.esperar .in{grid-template-columns:1fr;gap:34px}
+  .topo .in,.escuro .in,.esperar .in{grid-template-columns:1fr;gap:34px}
+  .usos{grid-template-columns:1fr}
   .escuro h2{margin:0}
   ol{grid-template-columns:1fr 1fr}
 }
@@ -102,26 +101,12 @@ footer p{font-size:16px}
 <main>
 <section><div class="in">
   <h2>Para que serve</h2>
-  <div class="usos">
-    <div>
-      <h3>O que já faz</h3>
-      <ul>
-        <li><strong>Mostra seu olhar ao vivo.</strong> Um círculo indica a região da tela que você está olhando.</li>
-        <li><strong>Desenha um mapa de calor.</strong> As áreas mais olhadas ficam mais fortes.</li>
-        <li><strong>Mede a própria precisão.</strong> Você vê o erro em pixels e se ele piora com o tempo.</li>
-        <li><strong>Exporta os dados.</strong> Um arquivo CSV com posição do olhar, tempo e distância estimada do rosto.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>O que pode vir a ser</h3>
-      <ul>
-        <li><strong>Acessibilidade.</strong> Botões grandes acionados só com o olhar e um painel de comunicação com voz.</li>
-        <li><strong>Testes de design.</strong> Descobrir o que chama atenção em um anúncio ou em uma página.</li>
-        <li><strong>Ensino.</strong> Mostrar em aula como a visão e a calibração funcionam.</li>
-        <li><strong>Jogos.</strong> Controles que respondem ao olhar.</li>
-      </ul>
-    </div>
-  </div>
+  <ul class="usos">
+    <li><strong>Mostra seu olhar ao vivo.</strong> Um círculo indica a região da tela que você está olhando.</li>
+    <li><strong>Desenha um mapa de calor.</strong> As áreas mais olhadas ficam mais fortes.</li>
+    <li><strong>Mede a própria precisão.</strong> Você vê o erro em pixels e se ele piora com o tempo.</li>
+    <li><strong>Exporta os dados.</strong> Um arquivo CSV com posição do olhar, tempo e distância estimada do rosto.</li>
+  </ul>
 </div></section>
 
 <section class="passos"><div class="in">
