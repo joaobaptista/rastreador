@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Experimento com imagens · Rastreador ocular</title>
+<meta name="description" content="Mostre pares de imagens e veja qual delas atrai mais o olhar, usando só a câmera.">
+<meta name="theme-color" content="#0f5c4d">
+<style>
+@font-face{font-family:Atkinson;src:url(../fontes/atkinson-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Atkinson;src:url(../fontes/atkinson-700.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{color-scheme:light;--verde:#0f5c4d;--laranja:#ff7a45;--a:#0f5c4d;--b:#c2410c;--tinta:#17211e;--linha:#cfdcd8}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--tinta);background:#fff;font:18px/1.5 Atkinson,system-ui,sans-serif}
+h1,h2{line-height:1.12;margin:0;text-wrap:balance}
+h1{font-size:clamp(31px,8.6vw,48px);letter-spacing:-.02em}
+h2{font-size:25px;margin-bottom:12px}
+p{margin:0;max-width:62ch}
+.in{max-width:760px;margin:auto;padding:0 20px}
+:focus-visible{outline:3px solid var(--laranja);outline-offset:3px}
+nav{background:#093d33;color:#fff}
+nav .in{display:flex;gap:4px 20px;overflow-x:auto}
+nav a{flex:none;color:#fff;text-decoration:none;font-size:17px;padding:12px 0 9px;border-bottom:3px solid transparent}
+nav a[aria-current]{border-color:var(--laranja);font-weight:700}
+.topo{background:var(--verde);color:#fff;padding:28px 0 32px}
+.topo p{margin-top:12px;font-size:19px;line-height:1.4}
+section{padding:30px 0;border-bottom:1px solid var(--linha)}
+section:last-child{border:0}
+label{display:block;font-weight:700;margin-bottom:6px}
+input[type=text],select{width:100%;font:inherit;min-height:48px;padding:8px 12px;border:1px solid #7d918b;border-radius:8px;background:#fff;color:inherit}
+.dois{display:grid;gap:22px}
+.grupo{border-left:6px solid var(--a);padding-left:14px}
+.grupo.b{border-color:var(--b)}
+.arq{display:inline-block;margin-top:10px;font-weight:400;border:1px solid var(--verde);color:var(--verde);border-radius:8px;padding:10px 16px;cursor:pointer}
+.arq input{position:absolute;opacity:0;width:1px;height:1px}
+.arq:focus-within{outline:3px solid var(--laranja)}
+.mini{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.mini img{width:54px;height:54px;object-fit:cover;border-radius:6px;background:#eef3f1}
+.nota{font-size:16px;color:#43544f;margin-top:10px}
+.modelos{display:grid;gap:10px}
+.modelos label{margin:0;font-weight:400;cursor:pointer;display:flex;gap:12px;align-items:center;border:1px solid #7d918b;border-radius:8px;padding:12px 14px}
+.modelos label:has(:checked){border-color:var(--verde);background:#e3f1ed;box-shadow:inset 0 0 0 1px var(--verde)}
+.modelos input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--verde)}
+.modelos b{display:block}
+.check{display:flex;gap:12px;font-weight:400;align-items:flex-start;margin:18px 0}
+.check input{width:24px;height:24px;flex:none;margin:2px 0 0;accent-color:var(--verde)}
+button{font:inherit;min-height:48px;padding:10px 18px;border-radius:8px;border:1px solid var(--verde);background:#fff;color:var(--verde);cursor:pointer;touch-action:manipulation}
+button.main{width:100%;background:var(--laranja);border-color:var(--laranja);color:#2a0f04;font-weight:700;font-size:20px;border-radius:999px;min-height:58px}
+button:disabled{opacity:.5}
+.aviso{color:#9a2f07;font-weight:700;margin-top:12px}
+.aviso:empty{display:none}
+
+#palco{position:fixed;inset:0;background:#f3f5f4;z-index:10;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#target{position:absolute;width:32px;height:32px;margin:-16px;border-radius:50%;background:#0f5c4d;border:11px solid #a9d5ca}
+#target.rec{background:#c2410c}
+#cruz{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;background:linear-gradient(#17211e,#17211e) center/6px 100% no-repeat,linear-gradient(#17211e,#17211e) center/100% 6px no-repeat}
+#par{position:absolute;inset:0;display:flex;flex-direction:column;gap:12vh}
+#par.lado{flex-direction:row;gap:12vw}
+#par div{flex:1 1 0;min-height:0;display:grid;place-items:center;padding:10px}
+#par div{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+#par img{width:100%;height:100%;min-height:0;object-fit:contain;pointer-events:none}
+#pronto{position:absolute;inset:0;display:grid;place-content:center;gap:16px;padding:24px;max-width:520px;margin:auto}
+#parar{position:absolute;right:10px;top:50%;transform:translateY(-50%);min-height:44px;padding:6px 10px;font-size:15px;border-color:#b9c6c2;color:#4d5f59;background:#f3f5f4}
+@media(orientation:landscape){#parar{right:auto;left:50%;top:auto;bottom:10px;transform:translateX(-50%)}}
+#cam{position:fixed;width:88px;opacity:0;pointer-events:none;right:0;bottom:0}
+
+.placar{display:grid;gap:14px;margin:18px 0}
+.placar b{font-size:44px;line-height:1;letter-spacing:-.02em}
+.placar .a b{color:var(--a)}.placar .b b{color:var(--b)}
+.barra{display:flex;height:22px;border-radius:6px;overflow:hidden;background:#e6ecea}
+.barra i:first-child{background:var(--a)}.barra i:last-child{background:var(--b)}
+#lista{display:grid;gap:18px;margin-top:16px}
+.linha{display:grid;grid-template-columns:52px 1fr 52px;gap:10px;align-items:center}
+.linha img{width:52px;height:52px;object-fit:cover;border-radius:6px;background:#eef3f1}
+.linha small{display:block;font-size:16px;margin-top:4px}
+.acoes{display:grid;gap:10px;margin-top:22px}
+@media(min-width:620px){.dois{grid-template-columns:1fr 1fr}.placar,.modelos{grid-template-columns:1fr 1fr}.acoes{grid-template-columns:1fr 1fr}.topo{padding:44px 0}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<nav aria-label="Páginas"><div class="in"><a href="../">Início</a><a href="../usar/">Rastreador</a><a href="./" aria-current="page">Experimento</a></div></nav>
+<header class="topo"><div class="in">
+  <h1>Qual imagem atrai mais o olhar?</h1>
+  <p>Mostre pares de imagens e meça quanto tempo a pessoa olha para cada uma.</p>
+</div></header>
+
+<main class="in" id="montar">
+  <section>
+    <h2>Modelo</h2>
+    <div class="modelos" role="radiogroup" aria-label="Modelo">
+      <label><input type="radio" name="modelo" value="livre" checked><span><b>Livre</b> Você escolhe os dois grupos</span></label>
+      <label><input type="radio" name="modelo" value="social"><span><b>Ameaça social</b> Rosto com raiva ao lado de um neutro</span></label>
+    </div>
+    <div id="sobreSocial" hidden>
+      <p class="nota">A medida principal é o tempo total de olhar para cada rosto. Ela mostra atenção, não como a pessoa interpreta o rosto, e não indica ansiedade.</p>
+      <p class="nota">Os desenhos servem para demonstrar. Em pesquisa, use fotos de um conjunto validado, com a mesma pessoa nas duas expressões e na mesma ordem nos dois grupos. Avise que aparecerão rostos com raiva.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Imagens</h2>
+    <p>O primeiro arquivo do grupo A forma par com o primeiro do grupo B, e assim por diante.</p>
+    <div class="dois" style="margin-top:18px">
+      <div class="grupo"><label for="nomeA">Grupo A</label><input type="text" id="nomeA" maxlength="24" autocomplete="off">
+        <label class="arq">Escolher imagens A<input type="file" id="arqA" accept="image/*" multiple></label><div class="mini" id="miniA"></div></div>
+      <div class="grupo b"><label for="nomeB">Grupo B</label><input type="text" id="nomeB" maxlength="24" autocomplete="off">
+        <label class="arq">Escolher imagens B<input type="file" id="arqB" accept="image/*" multiple></label><div class="mini" id="miniB"></div></div>
+    </div>
+    <p class="nota" id="resumoPares" role="status"></p>
+    <p class="nota">As imagens ficam só neste aparelho. Use pares parecidos em tamanho, brilho e cor, para que a diferença venha do conteúdo.</p>
+  </section>
+  <section>
+    <h2>Participante</h2>
+    <div class="dois">
+      <div><label for="codigo">Código</label><input type="text" id="codigo" maxlength="20" placeholder="P01" autocomplete="off"></div>
+      <div><label for="tempo">Tempo por par</label><select id="tempo"><option value="3">3 segundos</option><option value="5" selected>5 segundos</option><option value="8">8 segundos</option></select></div>
+    </div>
+    <p class="nota">Use um código, não o nome da pessoa.</p>
+    <label class="check"><input type="checkbox" id="repetir"><span>Mostrar cada par duas vezes, com os lados trocados. Dobra a duração e reduz o efeito da posição.</span></label>
+    <label class="check"><input type="checkbox" id="aceite"><span>A pessoa sabe que a câmera vai medir seu olhar, viu que pode parar quando quiser e concordou em participar.</span></label>
+    <button class="main" id="iniciar">Calibrar e preparar</button>
+    <p class="aviso" id="msg" role="status"></p>
+    <p class="nota">O vídeo não é gravado nem enviado. Uso em ensino e testes: não serve para diagnóstico.</p>
+  </section>
+</main>
+
+<main class="in" id="resultado" hidden>
+  <section>
+    <h2 id="titulo" tabindex="-1"></h2>
+    <div class="placar"><div class="a"><b id="pA"></b><br><span id="rA"></span></div><div class="b"><b id="pB"></b><br><span id="rB"></span></div></div>
+    <div class="barra" aria-hidden="true"><i id="bA"></i><i id="bB"></i></div>
+    <p style="margin-top:16px" id="consist"></p>
+    <p class="nota" id="primeiro"></p>
+    <p class="nota" id="qualidade"></p>
+  </section>
+  <section>
+    <h2>Par a par</h2>
+    <div id="lista"></div>
+    <p class="nota" id="limite"></p>
+    <div class="acoes">
+      <button id="xResumo">Baixar resumo (Excel)</button><button id="xTudo">Baixar dados completos (Excel)</button>
+      <button id="outra">Nova pessoa, mesmas imagens</button>
+    </div>
+    <p class="nota">Baixe antes de começar outra pessoa ou fechar a página: os dados não ficam guardados.</p>
+  </section>
+</main>
+
+<div id="palco" hidden>
+  <div id="pronto" hidden><h2 id="prontoT"></h2><p id="prontoP"></p><button class="main" id="comecar">Começar</button><button id="recal">Calibrar de novo</button><button id="sair">Sair</button></div>
+  <div id="cruz" hidden></div>
+  <div id="par" hidden></div>
+  <div id="target" hidden></div>
+  <button id="parar" hidden>Parar</button>
+</div>
+<video id="cam" playsinline muted autoplay aria-hidden="true"></video>
+
+<script src="../nucleo.js?v=1"></script>
+<script>
+{
+const $=id=>document.getElementById(id),cam=$('cam');
+const PAUSA=1200;      // cruz no centro antes de cada par, em ms
+const CENTRO=.06;      // faixa central que não conta para nenhum lado (fração da tela)
+const VAO=300;         // intervalo sem leitura maior que isso não conta como olhar, em ms
+const FIXA=100;        // tempo mínimo de um lado para valer como primeiro olhar, em ms
+
+// ---------- Exemplo embutido ----------
+const svg=c=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" rx="24" fill="#dfe9e6"/>${c}</svg>`);
+const rosto=(cor,boca,s)=>svg(`<circle cx="200" cy="200" r="130" fill="${cor}"/><circle cx="155" cy="175" r="${s}" fill="#17211e"/><circle cx="245" cy="175" r="${s}" fill="#17211e"/><path d="${boca}" fill="none" stroke="#17211e" stroke-width="12" stroke-linecap="round"/>`);
+const EX={
+  A:[rosto('#f2b84b','M145 235Q200 295 255 235',13),rosto('#7fb5d6','M150 265Q200 215 250 265',13),rosto('#e58f7b','M160 250H240',13),rosto('#9ccb86','M185 250a15 20 0 1 0 30 0a15 20 0 1 0-30 0',18)],
+  B:[svg('<rect x="85" y="85" width="230" height="230" fill="#f2b84b"/><path d="M85 200H315M200 85V315" stroke="#17211e" stroke-width="12"/>'),svg('<path d="M200 65L335 305H65Z" fill="#7fb5d6"/><path d="M132 185H268" stroke="#17211e" stroke-width="12"/>'),svg('<path d="M200 65L335 200L200 335L65 200Z" fill="#e58f7b"/><circle cx="200" cy="200" r="34" fill="#17211e"/>'),svg('<path d="M130 78H270L340 200L270 322H130L60 200Z" fill="#9ccb86"/><path d="M130 200H270" stroke="#17211e" stroke-width="12"/>')]};
+// Mesmo rosto nas duas expressões: só sobrancelhas, olhos e boca mudam
+const pele=['#f0c9a4','#c98e62','#8d5a3b','#e3b088','#a9714b','#f5d6ba'],cabelo=['#3b2a20','#1d1714','#15110f','#7a4a26','#2a1d17','#b98a4a'];
+const pessoa=(k,raiva)=>svg(`<path d="${k%2?'M92 210Q80 60 200 56Q320 60 308 210L318 310H82Z':'M92 190Q84 62 200 58Q316 62 308 190Z'}" fill="${cabelo[k]}"/><ellipse cx="200" cy="205" rx="98" ry="124" fill="${pele[k]}"/><path d="M104 165Q150 ${k%3?88:118} 200 108Q250 ${k%3?98:88} 296 165Q300 78 200 72Q100 78 104 165Z" fill="${cabelo[k]}"/>`
+  +[-1,1].map(d=>{const x=200+d*42;return `<ellipse cx="${x}" cy="196" rx="19" ry="${raiva?9:12}" fill="#fff"/><circle cx="${x}" cy="196" r="8.5" fill="#17211e"/>`+(raiva?`<path d="M${200+d*16} 182L${200+d*68} 158" stroke="#17211e" stroke-width="10" stroke-linecap="round"/>`:`<path d="M${200+d*20} 170Q${x} 162 ${200+d*64} 170" fill="none" stroke="#17211e" stroke-width="8" stroke-linecap="round"/>`);}).join('')
+  +(raiva?'<path d="M194 172L197 186M206 172L203 186" stroke="#17211e" stroke-width="3" stroke-linecap="round"/>':'')
+  +`<path d="M200 205L192 238H206" fill="none" stroke="#17211e" stroke-opacity=".55" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
+  +(raiva?'<path d="M160 284Q200 256 240 284Q200 272 160 284Z" fill="#17211e" stroke="#17211e" stroke-width="8" stroke-linejoin="round"/>':'<path d="M166 274H234" stroke="#17211e" stroke-width="8" stroke-linecap="round"/>'));
+const MODELOS={
+  livre:{nomes:['Rostos','Formas'],tempo:5,repetir:false,imgs:()=>[EX.A.map((url,i)=>({url,nome:`exemplo rosto ${i+1}`})),EX.B.map((url,i)=>({url,nome:`exemplo forma ${i+1}`}))]},
+  social:{nomes:['Raiva','Neutro'],tempo:5,repetir:true,imgs:()=>[true,false].map(r=>pele.map((_,k)=>({url:pessoa(k,r),nome:`desenho ${k+1} ${r?'raiva':'neutro'}`})))}};
+const grupos={A:[],B:[]};let modelo='livre';
+function usarModelo(m){
+  modelo=m;const d=MODELOS[m],imgs=d.imgs();
+  ['A','B'].forEach((g,i)=>{
+    $('nome'+g).value=d.nomes[i];$('arq'+g).value='';
+    grupos[g].forEach(v=>v.url.startsWith('blob:')&&URL.revokeObjectURL(v.url));grupos[g]=imgs[i];
+  });
+  $('tempo').value=d.tempo;$('repetir').checked=d.repetir;$('sobreSocial').hidden=m!=='social';
+  document.querySelector(`[name=modelo][value=${m}]`).checked=true;mostrarMini();
+}
+document.querySelectorAll('[name=modelo]').forEach(e=>e.onchange=()=>usarModelo(e.value));
+
+const nome=g=>$('nome'+g).value.trim()||'Grupo '+g;
+const total=()=>Math.min(grupos.A.length,grupos.B.length);
+function mostrarMini(){
+  for(const g of 'AB')$('mini'+g).replaceChildren(...grupos[g].slice(0,12).map(v=>{const i=new Image();i.src=v.url;i.alt=v.nome;return i;}));
+  const a=grupos.A.length,b=grupos.B.length,n=total(),ex=[grupos.A,grupos.B].filter(g=>g[0]?.url.startsWith('data:')).length;
+  $('resumoPares').textContent=`${n} ${n===1?'par':'pares'} para mostrar.`+(a!==b?` O grupo A tem ${a} e o B tem ${b}: as imagens que sobram ficam de fora.`:'')+(ex===2?' Estas são imagens de exemplo.':ex===1?' Atenção: um dos grupos ainda usa o exemplo.':'');
+}
+for(const g of 'AB')$('arq'+g).onchange=e=>{
+  const f=[...e.target.files].filter(v=>v.type.startsWith('image/')).slice(0,40);if(!f.length)return;
+  grupos[g].forEach(v=>v.url.startsWith('blob:')&&URL.revokeObjectURL(v.url));
+  grupos[g]=f.map(v=>({url:URL.createObjectURL(v),nome:v.name}));mostrarMini();
+};
+usarModelo(new URLSearchParams(location.search).get('modelo')==='social'?'social':'livre');
+
+// ---------- Cálculo ----------
+// Lado olhado em cada leitura: 'A', 'B' ou 'C' (faixa central). eixo: posição de 0 a 1
+function lado(pos,primeiro){return Math.abs(pos-.5)<=CENTRO?'C':(pos<.5)===(primeiro==='A')?'A':'B';}
+function resumir(t){
+  const s={A:0,B:0,C:0},am=t.amostras;let seq=null,desde=0;t.primeiro='';t.atraso=null;
+  am.forEach((a,i)=>{
+    const fim=i+1<am.length?am[i+1].t:t.dur,gap=fim-a.t;a.dur=gap<=VAO?gap:0;s[a.lado]+=a.dur;
+    if(t.primeiro)return;
+    if(a.lado==='C'||!a.dur){seq=null;return;}
+    if(a.lado!==seq){seq=a.lado;desde=a.t;}
+    if(fim-desde>=FIXA){t.primeiro=seq;t.atraso=desde;}
+  });
+  return Object.assign(t,{tA:s.A,tB:s.B,tC:s.C,lido:(s.A+s.B+s.C)/t.dur});
+}
+const embaralhar=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+
+// ---------- Sessão ----------
+let model=null,erroPx=0,testes=[],ativo=null,parado=false,ocupado=false,janela='',sessao={},fx,fy,trava=null;
+function onFrame(f){
+  if(!ativo||!f||f.open<.12)return;
+  const p=model(f.f);
+  if(ativo.tipo==='cruz'){if(f.t-ativo.t0>PAUSA*.5)ativo.pts.push(p);return;}
+  const t=f.t-ativo.t0;if(t<0||t>ativo.dur)return;
+  const c=v=>Math.min(1,Math.max(0,v)),x=c(fx.next(p[0]-ativo.dx,f.t)),y=c(fy.next(p[1]-ativo.dy,f.t));
+  ativo.amostras.push({t,x,y,dist:f.dist,lado:lado(ativo.horizontal?x:y,ativo.primeiroLado)});
+}
+const some=(...ids)=>ids.forEach(i=>$(i).hidden=true);
+const tam=()=>innerWidth+'x'+innerHeight;
+function voltar(txt=''){
+  ativo=null;some('palco','pronto','cruz','par','target','parar');$('resultado').hidden=true;$('montar').hidden=false;$('msg').textContent=txt;
+  document.body.style.overflow='';trava?.release?.().catch(()=>{});trava=null;
+}
+function duracao(n){
+  const e=n*($('repetir').checked?2:1),s=Math.round(e*($('tempo').value*1+PAUSA/1000));
+  return `${e===1?'Será 1 exibição':`Serão ${e} exibições`}, cerca de ${s<60?s+' segundos':Math.floor(s/60)+' min'+(s%60?` e ${s%60} s`:'')}.`;
+}
+async function preparar(){
+  if(ocupado)return;$('msg').textContent='';
+  if(!total())return $('msg').textContent='Escolha ao menos uma imagem em cada grupo.';
+  if(nome('A')===nome('B'))return $('msg').textContent='Dê nomes diferentes aos dois grupos.';
+  if(!$('aceite').checked)return $('msg').textContent='Confirme que a pessoa concordou em participar.';
+  ocupado=true;$('iniciar').disabled=true;
+  try{
+    await ligarCamera(cam,m=>$('msg').textContent=m,onFrame);
+    $('msg').textContent='Abrindo as imagens…';
+    const n=total();
+    for(const g of 'AB')await Promise.all(grupos[g].slice(0,n).map(async v=>{
+      const i=new Image();i.src=v.url;i.alt='';
+      try{await i.decode();}catch{throw new Error(`Não consegui abrir a imagem “${v.nome}”. Troque por JPG ou PNG.`);}
+      v.img=i;
+    }));
+    try{trava=await navigator.wakeLock?.request('screen');}catch{}
+    $('montar').hidden=true;$('resultado').hidden=true;$('palco').hidden=false;some('pronto','cruz','par','parar');
+    document.body.style.overflow='hidden';scrollTo(0,0);
+    await sleep(300);janela=tam();
+    const c=await calibrar($('target'));
+    model=c.model;erroPx=c.erro;
+    const pct=erroPx/Math.hypot(innerWidth,innerHeight)*100,ruim=pct>15;
+    $('prontoT').textContent=ruim?'A calibração ficou imprecisa':'Calibração pronta';
+    $('prontoP').textContent=`Erro médio: ${Math.round(erroPx)} px (${Math.round(pct)}% da diagonal). `+(ruim?'Recomendo calibrar de novo, com mais luz e a cabeça apoiada.':`${duracao(n)} Olhe para a cruz quando ela aparecer e depois olhe as imagens livremente, sem mexer a cabeça.`);
+    $('pronto').hidden=false;
+  }catch(e){console.error(e);voltar(mensagemErro(e));}
+  finally{ocupado=false;$('iniciar').disabled=false;}
+}
+async function rodar(){
+  if(ocupado)return;
+  if(tam()!==janela)return voltar('A tela mudou de tamanho depois da calibração. Calibre de novo.');
+  ocupado=true;parado=false;testes=[];some('pronto');$('parar').hidden=false;
+  const n=total(),dur=$('tempo').value*1000,horizontal=innerWidth>innerHeight;
+  sessao={modelo,codigo:$('codigo').value.trim()||'sem codigo',A:nome('A'),B:nome('B'),w:innerWidth,h:innerHeight,erro:Math.round(erroPx),data:new Date()};
+  // Ordem sorteada; cada grupo aparece metade das vezes em cada posição.
+  // Com repetição, a segunda rodada mostra os mesmos pares com os lados trocados.
+  const lados=embaralhar([...Array(n).keys()].map(i=>i%2?'A':'B'));
+  const fila=embaralhar([...Array(n).keys()]).map(i=>({i,p:lados[i],vez:1}));
+  if($('repetir').checked){
+    const v2=embaralhar([...Array(n).keys()]);
+    if(n>1&&v2[0]===fila[n-1].i)v2.push(v2.shift());
+    fila.push(...v2.map(i=>({i,p:lados[i]==='A'?'B':'A',vez:2})));
+  }
+  let aviso='';
+  for(let k=0;k<fila.length&&!parado;k++){
+    const {i,p:primeiroLado,vez}=fila[k],outro=primeiroLado==='A'?'B':'A';
+    $('cruz').hidden=false;
+    ativo={tipo:'cruz',t0:performance.now(),pts:[]};
+    await sleep(PAUSA);if(parado)break;
+    // Corrige o desvio supondo que a pessoa olhou a cruz; desvio grande demais é ignorado
+    const q=ativo.pts;let dx=0,dy=0,corrigido=false;
+    if(q.length>=5){
+      const mx=median(q.map(p=>p[0]))-.5,my=median(q.map(p=>p[1]))-.5;
+      if(Math.abs(mx)<.25&&Math.abs(my)<.25){dx=mx;dy=my;corrigido=true;}
+    }
+    ativo=null;$('cruz').hidden=true;
+    const par=$('par');par.className=horizontal?'lado':'';
+    par.replaceChildren(...[primeiroLado,outro].map(g=>{const d=document.createElement('div');d.dataset.g=g;d.append(grupos[g][i].img);return d;}));
+    par.hidden=false;fx=new OneEuro(1.5,6);fy=new OneEuro(1.5,6);
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const t={tipo:'par',t0:performance.now(),dur,ordem:k+1,par:i+1,vez,imA:grupos.A[i],imB:grupos.B[i],primeiroLado,horizontal,dx,dy,corrigido,amostras:[]};
+    ativo=t;
+    while(performance.now()-t.t0<dur&&!parado)await sleep(30);
+    ativo=null;par.hidden=true;
+    if(parado)break;
+    if(tam()!==janela){parado=true;aviso='A tela mudou de tamanho e o experimento parou. Não gire o aparelho durante o teste.';break;}
+    testes.push(resumir(t));
+  }
+  ocupado=false;some('cruz','par','parar');ativo=null;
+  if(parado)return voltar(aviso||'Experimento interrompido. Nada foi guardado.');
+  mostrar();
+}
+// ---------- Resultado ----------
+const seg=ms=>(ms/1000).toFixed(1).replace('.',',')+' s';
+function partes(a,b){const p=a+b?Math.round(a/(a+b)*100):0;return a+b?[p,100-p]:[0,0];}
+function mostrar(){
+  voltar();$('montar').hidden=true;$('resultado').hidden=false;
+  const soma=k=>testes.reduce((s,t)=>s+t[k],0),a=soma('tA'),b=soma('tB'),[x,y]=partes(a,b);
+  $('titulo').textContent=!(a+b)?'Não houve leitura suficiente':Math.abs(x-y)<10?'O olhar se dividiu entre os dois grupos':`“${x>y?sessao.A:sessao.B}” atraiu mais o olhar`;
+  $('pA').textContent=x+'%';$('pB').textContent=y+'%';
+  $('rA').textContent=`${sessao.A}, ${seg(a)}`;$('rB').textContent=`${sessao.B}, ${seg(b)}`;
+  $('bA').style.width=x+'%';$('bB').style.width=y+'%';
+  const n=testes.length,mais=k=>testes.filter(t=>k==='A'?t.tA>t.tB:t.tB>t.tA).length,pri=k=>testes.filter(t=>t.primeiro===k).length;
+  $('consist').textContent=`Mais tempo em “${sessao.A}” em ${mais('A')} de ${n} exibições, e em “${sessao.B}” em ${mais('B')}.`;
+  $('primeiro').textContent=`Primeiro olhar, medida menos confiável: ${sessao.A} ${pri('A')}, ${sessao.B} ${pri('B')}.`;
+  $('limite').textContent=sessao.modelo==='social'?'O resultado descreve a atenção desta pessoa nesta sessão. Ele não mostra como ela interpreta os rostos e não indica ansiedade nem outro diagnóstico.':'O resultado mostra para onde a pessoa olhou, não o motivo. Com poucos pares ou uma só pessoa, trate como demonstração.';
+  const lido=Math.round(soma('lido')/n*100),sem=testes.filter(t=>!t.corrigido).length;
+  $('qualidade').textContent=`Leitura válida em ${lido}% do tempo.`+(lido<70?' É pouco: repita com mais luz e a cabeça apoiada.':'')+` Erro da calibração: ${sessao.erro} px.`+(sem?` Em ${sem} ${sem===1?'exibição':'exibições'} não deu para corrigir o desvio pela cruz.`:'');
+  const porPar=Object.values(testes.reduce((o,t)=>{const q=o[t.par]??={imA:t.imA,imB:t.imB,tA:0,tB:0};q.tA+=t.tA;q.tB+=t.tB;return o;},{}));
+  $('lista').replaceChildren(...porPar.map(t=>{
+    const [p,q]=partes(t.tA,t.tB),d=document.createElement('div'),m=document.createElement('div'),ba=document.createElement('div'),s=document.createElement('small');
+    d.className='linha';ba.className='barra';
+    for(const v of [p,q]){const i=document.createElement('i');i.style.width=v+'%';ba.append(i);}
+    s.textContent=t.tA+t.tB?`${p}% e ${q}%`:'Sem leitura';m.append(ba,s);
+    const im=v=>{const i=new Image();i.src=v.url;i.alt=v.nome;return i;};
+    d.append(im(t.imA),m,im(t.imB));return d;
+  }));
+  scrollTo(0,0);$('titulo').focus({preventScroll:true});
+}
+// ---------- Arquivos para o Excel em português ----------
+const num=(v,c=3)=>v.toFixed(c).replace('.',',');
+const txt=v=>{v=String(v).replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
+function salvar(linhas,tipo){
+  const a=document.createElement('a'),id=sessao.codigo.normalize('NFD').replace(/[^A-Za-z0-9_-]+/g,'')||'participante';
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+linhas.map(l=>l.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download=`${tipo}-${id}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+const posicao=t=>t.horizontal?(t.primeiroLado==='A'?'esquerda':'direita'):(t.primeiroLado==='A'?'cima':'baixo');
+const gr=g=>g==='A'?sessao.A:g==='B'?sessao.B:g==='C'?'centro':'';
+function linhasResumo(){
+  return [['participante','modelo','data','ordem','par','repeticao','imagem_A','imagem_B','grupo_A','grupo_B','posicao_A','tempo_A_s','tempo_B_s','tempo_centro_s','A_%','primeiro_olhar','primeiro_olhar_s','leitura_valida_%','desvio_corrigido','erro_calibracao_px'],
+  ...testes.map(t=>[txt(sessao.codigo),sessao.modelo,txt(sessao.data.toLocaleString('pt-BR').replace(',','')),t.ordem,t.par,t.vez,txt(t.imA.nome),txt(t.imB.nome),txt(sessao.A),txt(sessao.B),posicao(t),num(t.tA/1000),num(t.tB/1000),num(t.tC/1000),t.tA+t.tB?num(t.tA/(t.tA+t.tB)*100,1):'',txt(gr(t.primeiro)),t.atraso===null?'':num(t.atraso/1000),num(t.lido*100,1),t.corrigido?'sim':'nao',sessao.erro])];
+}
+function linhasTudo(){
+  return [['participante','ordem','par','repeticao','tempo_s','duracao_s','olhou','x_px','y_px','distancia_rosto_cm','posicao_A','largura_tela_px','altura_tela_px'],
+  ...testes.flatMap(t=>t.amostras.map(a=>[txt(sessao.codigo),t.ordem,t.par,t.vez,num(a.t/1000),num(a.dur/1000),txt(gr(a.lado)),Math.round(a.x*sessao.w),Math.round(a.y*sessao.h),a.dist===null?'':num(a.dist,1),posicao(t),sessao.w,sessao.h]))];
+}
+$('iniciar').onclick=$('recal').onclick=preparar;
+$('comecar').onclick=rodar;$('sair').onclick=()=>voltar();
+$('parar').onclick=()=>parado=true;addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('parar').hidden)parado=true;});
+$('xResumo').onclick=()=>salvar(linhasResumo(),'resumo');$('xTudo').onclick=()=>salvar(linhasTudo(),'completo');
+$('outra').onclick=()=>{voltar();$('codigo').value='';$('aceite').checked=false;$('codigo').focus();};
+}
+</script>
+</body>
+</html>

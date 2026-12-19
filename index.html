@@ -23,14 +23,20 @@ p{margin:0;max-width:62ch}
 .in{max-width:1120px;margin:auto;padding:0 max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left))}
 section{padding:48px 0}
 .botao{display:block;text-align:center;background:var(--laranja);color:#2a0f04;font-weight:700;font-size:20px;text-decoration:none;padding:15px 26px;border-radius:999px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.link{color:var(--verde);font-weight:700;font-size:20px;text-underline-offset:4px;display:inline-block;padding:8px 0}
 .botao:active{background:#ff9163}
+
+nav{background:var(--fundo)}
+nav .in{display:flex;gap:4px 20px;overflow-x:auto}
+nav a{flex:none;color:#fff;text-decoration:none;font-size:17px;padding:12px 0 9px;border-bottom:3px solid transparent}
+nav a[aria-current]{border-color:var(--laranja);font-weight:700}
 
 .topo{background:var(--verde);color:#fff;padding:24px 0 28px}
 .topo .in{display:grid;gap:14px}
 .topo p{font-size:19px;line-height:1.35}
 .topo small{font-size:16px;color:#d5ece6;text-align:center}
 figure{margin:4px 0}
-figure svg{display:block;width:100%;height:auto;max-height:38vh;max-height:38svh;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+figure svg{display:block;width:100%;height:auto;max-height:32vh;max-height:32svh;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 figcaption{text-align:center;font-size:16px;color:#d5ece6;margin-top:8px}
 .ponto{cursor:pointer}
 
@@ -63,7 +69,7 @@ footer{background:var(--verde);padding:32px 0 calc(32px + env(safe-area-inset-bo
 #fixo.ver{transform:none;visibility:visible}
 @media(prefers-reduced-motion:reduce){#fixo{transition:none}}
 
-@media(max-height:600px) and (max-width:619px){figure svg{max-height:27vh}.topo{padding-top:18px}.topo .in{gap:10px}}
+@media(max-height:600px) and (max-width:619px){figure svg{max-height:21vh}.topo{padding-top:18px}.topo .in{gap:10px}}
 @media(min-width:620px){
   section{padding:60px 0}
   .botao{display:inline-block}
@@ -99,6 +105,7 @@ footer{background:var(--verde);padding:32px 0 calc(32px + env(safe-area-inset-bo
 </style>
 </head>
 <body>
+<nav aria-label="Páginas"><div class="in"><a href="./" aria-current="page">Início</a><a href="usar/">Rastreador</a><a href="experimento/">Experimento</a></div></nav>
 <header class="topo"><div class="in">
   <h1>Veja para onde seus olhos apontam</h1>
   <p>Um rastreador ocular que usa só a câmera do seu celular ou computador.</p>
@@ -143,7 +150,13 @@ footer{background:var(--verde);padding:32px 0 calc(32px + env(safe-area-inset-bo
   <a class="botao" href="usar/">Abrir o rastreador</a>
 </div></section>
 
-<section class="esperar"><div class="in">
+<section><div class="in">
+  <h2>Experimento com imagens</h2>
+  <p>Mostre pares de imagens e descubra qual delas atrai mais o olhar. Você usa as suas imagens ou o exemplo pronto, e baixa o resultado para o Excel.</p>
+  <p style="margin-top:18px"><a class="link" href="experimento/">Abrir o experimento</a></p>
+</div></section>
+
+<section class="esperar" style="border-top:1px solid var(--linha)"><div class="in">
   <div class="num">1,4 cm<small>de erro médio aproximado no primeiro teste em um iPhone, com uma pessoa</small></div>
   <div>
     <h2>O que esperar da precisão</h2>
